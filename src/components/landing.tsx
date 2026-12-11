@@ -20,6 +20,7 @@ import {
   type Icon,
 } from '@phosphor-icons/react';
 import { activeRide } from '@/lib/ride';
+import { AUTHOR } from '@/lib/site';
 import { cn } from '@/lib/utils';
 import { CodeInput } from './code-input';
 import { Consent, resetConsent } from './consent';
@@ -376,22 +377,28 @@ function Footer() {
   return (
     <footer className="border-t border-white/10">
       <div className={cn(W, 'flex flex-col gap-8 py-10 sm:flex-row sm:items-center sm:justify-between')}>
-        <a href="https://ashusnapx.vercel.app/" target="_blank" rel="noopener noreferrer" className="group flex items-center gap-3 self-start sm:self-auto">
-          <Image src="/ashusnapx.jpg" alt="ashusnapx" width={48} height={48} className="rounded-full ring-2 ring-white/15 transition group-hover:scale-105 group-hover:ring-[#8ab4f8]" />
-          <span>
-            <span className="block text-[13px] text-white/50">Built by</span>
-            <span className="flex items-center gap-1 text-[17px] font-medium group-hover:underline">
-              @ashusnapx <ArrowUpRightIcon size={16} />
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-4 self-start sm:self-auto">
+          {/* rel="me": these profiles are the maker's own, so search engines tie them together */}
+          <a href={AUTHOR.url} target="_blank" rel="me noopener" className="group flex items-center gap-3">
+            <Image src="/ashusnapx.jpg" alt={AUTHOR.name} width={48} height={48} className="rounded-full ring-2 ring-white/15 transition group-hover:scale-105 group-hover:ring-[#8ab4f8]" />
+            <span>
+              <span className="block text-[13px] text-white/50">Built by {AUTHOR.name} · {AUTHOR.jobTitle}</span>
+              <span className="flex items-center gap-1 text-[17px] font-medium group-hover:underline">
+                @{AUTHOR.handle} <ArrowUpRightIcon size={16} />
+              </span>
             </span>
-          </span>
-        </a>
+          </a>
+          <a href={AUTHOR.hire} target="_blank" rel="me noopener" className="inline-flex h-11 items-center gap-1.5 rounded-full border border-white/20 px-4 text-[14px] font-medium transition hover:border-[#8ab4f8] hover:bg-white/5 active:scale-[0.98]">
+            Hire me <ArrowUpRightIcon size={14} />
+          </a>
+        </div>
         <div className="-mx-3 flex items-center gap-1 text-[14px] text-white/60">
           <Link href="/plan" className="rounded-full px-3 py-3 transition hover:bg-white/10 hover:text-white">Start a ride</Link>
           <a href="#join" className="rounded-full px-3 py-3 transition hover:bg-white/10 hover:text-white">Join</a>
           <button onClick={resetConsent} className="rounded-full px-3 py-3 transition hover:bg-white/10 hover:text-white">Cookies</button>
         </div>
       </div>
-      <p className={cn(W, 'text-[12px] leading-5 text-white/40')}>
+      <p className={cn(W, 'text-[12px] leading-5 text-white/55')}>
         Map data © OpenStreetMap contributors · Tiles OpenFreeMap · Routing Valhalla · Search Photon · Faces Lorelei by Lisa Wischofsky (CC0)
       </p>
       <div aria-hidden className="pointer-events-none mt-6 select-none overflow-hidden">

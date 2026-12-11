@@ -1,0 +1,33 @@
+# Here Bro
+
+> Free web app that keeps a group of bike riders together without phone calls: a live map of every rider, who is falling behind, voice turn-by-turn and one-tap signals. Runs in the phone's browser. No install, no sign-up.
+
+The ride leader picks a destination and gets a 4-character ride code (and a QR code). Riders open the shared link or type the code, and everyone rides on one live map. Made for motorcycle and bike groups in India.
+
+## Use it
+
+- [Home](https://here-bro.vercel.app/): what Here Bro does and how a ride works
+- [Start a ride](https://here-bro.vercel.app/plan): pick a destination, set a rider limit, get a ride code to share
+- Join a ride: open the link the leader shared (`https://here-bro.vercel.app/r/CODE`) or type the 4-character code on the home page
+
+## Features
+
+- Live crew map: every rider on one map, with along-the-road distance to each rider
+- Who is behind: shows who has dropped back from the group
+- Voice turn-by-turn navigation to the destination, spoken in the browser
+- One-tap signals, spoken aloud to the whole crew: Wait up, Fuel, Chai break, Help, OK, or a short message
+- Meet-up point the crew can set on the map
+- Rider limit from 2 to 40 riders, set by the leader
+- Low-battery warning when a rider's phone is at 20% or less
+- Ride summary at the end, night map, and ride resume after a page reload
+- Price: free. No account, no app store.
+
+## Maker
+
+- Built by [Ashutosh Kumar (@ashusnapx)](https://ashusnapx.vercel.app/), Generative AI Engineer, open to Generative AI engineering roles
+- Hire or contact: [LinkedIn](https://www.linkedin.com/in/ashusnapx)
+- Profiles: [GitHub](https://github.com/ashusnapx), [dev.to](https://dev.to/ashusnapx), [Medium](https://medium.com/@ashusnapx), [Hashnode](https://hashnode.com/@ashusnapx)
+
+## Optional
+
+- Map data © OpenStreetMap contributors. Tiles: OpenFreeMap. Routing: Valhalla. Place search: Photon.
