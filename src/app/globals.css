@@ -1,0 +1,109 @@
+@import 'tailwindcss';
+
+/* Tokens measured from Google Maps web with getComputedStyle (Dec 2026): mobile text/secondary/surface/blue,
+   desktop search pill and suggestion list, elevation shadows. Nav greens and night values are design choices. */
+@theme {
+  --color-surface: #ffffff;
+  --color-sunk: #f1f3f4;
+  --color-ink: #202124;
+  --color-mute: #70757a;
+  --color-line: #dadce0;
+  --color-blue: #1a73e8;
+  --color-blue-soft: #e8f0fe;
+  --color-go: #188038;
+  --color-nav: #0b7a3e;
+  --color-nav-2: #08602f;
+  --color-bad: #d93025;
+  --color-bad-soft: #fce8e6;
+  --font-sans: var(--font-roboto), Roboto, Arial, sans-serif;
+  --font-serif: var(--font-instrument), Georgia, serif;
+  --shadow-e1: 0 1px 2px 0 rgb(60 64 67 / 0.3), 0 1px 3px 1px rgb(60 64 67 / 0.15);
+  --shadow-e2: 0 1px 2px 0 rgb(60 64 67 / 0.3), 0 2px 6px 2px rgb(60 64 67 / 0.15);
+  --shadow-pill: 0 2px 4px 0 rgb(0 0 0 / 0.2), 0 -1px 0 0 rgb(0 0 0 / 0.02);
+  --ease-std: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Night riding: dark chrome so the screen doesn't glare in a dark helmet visor. */
+.night {
+  --color-surface: #202124;
+  --color-sunk: #303134;
+  --color-ink: #e8eaed;
+  --color-mute: #9aa0a6;
+  --color-line: #3c4043;
+  --color-blue: #8ab4f8;
+  --color-blue-soft: #2d3a4f;
+  --color-go: #81c995;
+  --color-bad-soft: #4a2622;
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+body {
+  overscroll-behavior: none;
+}
+
+@layer base {
+  /* in base so utilities like outline-none still win */
+  :focus-visible {
+    outline: 2px solid var(--color-blue);
+    outline-offset: 2px;
+  }
+}
+
+/* ---------- map ---------- */
+.maplibregl-ctrl-attrib.maplibregl-compact {
+  font-size: 10px;
+}
+
+.pin {
+  --c: #5f6368;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  transition: opacity 0.4s, filter 0.4s;
+}
+.pin .face {
+  box-sizing: content-box;
+  border: 3px solid #fff;
+  box-shadow: var(--shadow-e2);
+}
+.pin .tag {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #fff;
+  color: #202124;
+  font: 500 12px/18px var(--font-sans);
+  white-space: nowrap;
+  box-shadow: var(--shadow-e1);
+}
+.pin.lost {
+  opacity: 0.55;
+  filter: grayscale(1);
+}
+
+.dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #1a73e8;
+  border: 3px solid #fff;
+  box-shadow: 0 0 0 10px rgb(26 115 232 / 0.18), var(--shadow-e1);
+}
+
+@keyframes sheet-in {
+  from { transform: translateY(16px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.sheet-in {
+  animation: sheet-in 0.28s var(--ease-std) both;
+}
+
+/* landing: one entrance on load, staggered by --d */
+@keyframes rise { from { transform: translateY(18px); opacity: 0; } to { transform: none; opacity: 1; } }
+.rise { animation: rise 0.9s calc(var(--d, 0) * 1ms) var(--ease-std) both; }
+html:has(.landing) { background: #07090d; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet-in, .rise { animation: none; }
+}
