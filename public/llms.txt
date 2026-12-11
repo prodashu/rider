@@ -19,6 +19,10 @@ The ride leader picks a destination and gets a 4-character ride code (and a QR c
 - Meet-up point the crew can set on the map
 - Rider limit from 2 to 40 riders, set by the leader
 - Low-battery warning when a rider's phone is at 20% or less
+- Stops along the route: fuel, food and chai, bike mechanic, hospital, ATM, toilets in the next 60 km, each one tap to make the meet point
+- Map views: default, satellite, terrain, plus a rain radar overlay
+- Compass (north-up or heading-up) and speedometer while riding
+- Help signal shows a one-tap call to 112, India's emergency number
 - Ride summary at the end, night map, and ride resume after a page reload
 - Price: free. No account, no app store.
 
@@ -30,4 +34,4 @@ The ride leader picks a destination and gets a 4-character ride code (and a QR c
 
 ## Optional
 
-- Map data © OpenStreetMap contributors. Tiles: OpenFreeMap. Routing: Valhalla. Place search: Photon.
+- Map data © OpenStreetMap contributors. Tiles: OpenFreeMap. Routing: Valhalla. Place search: Photon. Stops: Overpass API. Rain radar: RainViewer. Satellite: Sentinel-2 cloudless by EOX.

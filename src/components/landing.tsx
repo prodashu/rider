@@ -7,13 +7,17 @@ import {
   ArrowUpRightIcon,
   BatteryLowIcon,
   BrowserIcon,
+  CompassIcon,
   EyeSlashIcon,
   FlagIcon,
+  GasPumpIcon,
   GaugeIcon,
+  GlobeHemisphereEastIcon,
   HandIcon,
   MapTrifoldIcon,
   MoonIcon,
   PersonSimpleBikeIcon,
+  PhoneIcon,
   QrCodeIcon,
   SpeakerHighIcon,
   UsersThreeIcon,
@@ -48,13 +52,17 @@ const FREE: [Icon, string][] = [
   [MapTrifoldIcon, 'Live crew map'],
   [PersonSimpleBikeIcon, 'Who’s behind'],
   [SpeakerHighIcon, 'Voice turns'],
+  [CompassIcon, 'Compass & speed'],
   [HandIcon, 'One-tap signals'],
   [FlagIcon, 'Meet point'],
+  [GasPumpIcon, 'Fuel & chai ahead'],
   [QrCodeIcon, 'QR join'],
   [UsersThreeIcon, 'Rider limit'],
   [BatteryLowIcon, 'Battery heads-up'],
+  [PhoneIcon, 'Call 112 on Help'],
   [GaugeIcon, 'Ride summary'],
   [MoonIcon, 'Auto night mode'],
+  [GlobeHemisphereEastIcon, 'Satellite & rain radar'],
   [EyeSlashIcon, 'Hide code'],
   [BrowserIcon, 'No install'],
 ];
@@ -337,7 +345,7 @@ function Free() {
         <p className="mt-6 max-w-[44ch] text-[17px] leading-[26px] text-white/65">
           No ads, no account, nothing sold. Your location goes to your crew only, and only while the ride is open.
         </p>
-        <ul className="mt-12 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        <ul className="mt-12 grid grid-cols-2 gap-3 lg:grid-cols-4">
           {FREE.map(([I, t]) => (
             <li key={t} className="flex items-center gap-3 rounded-[20px] border border-white/10 bg-white/[0.03] p-4 transition hover:-translate-y-0.5 hover:border-white/20 hover:bg-white/[0.06]">
               <I size={22} className={cn('shrink-0', SKY)} />
@@ -399,7 +407,7 @@ function Footer() {
         </div>
       </div>
       <p className={cn(W, 'text-[12px] leading-5 text-white/55')}>
-        Map data © OpenStreetMap contributors · Tiles OpenFreeMap · Routing Valhalla · Search Photon · Faces Lorelei by Lisa Wischofsky (CC0)
+        Map data © OpenStreetMap contributors · Tiles OpenFreeMap · Routing Valhalla · Search Photon · Faces Lorelei by Lisa Wischofsky (CC0) · v{process.env.APP_VERSION}
       </p>
       <div aria-hidden className="pointer-events-none mt-6 select-none overflow-hidden">
         <p className="mb-[-0.2em] whitespace-nowrap bg-[linear-gradient(180deg,rgb(138_180_248/0.5)_0%,rgb(138_180_248/0.12)_45%,transparent_78%)] bg-clip-text text-center font-serif text-[29vw] leading-[0.9] tracking-[-0.04em] text-transparent">
