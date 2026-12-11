@@ -157,12 +157,18 @@ export async function valhalla(from: Record<string, number>, to: LngLat, signal?
   return t.data;
 }
 
-/** A short name for a spot (street, landmark) from Photon reverse geocoding; null if it fails. */
+/** A short name for a spot (street, landmark): Photon reverse geocoding, Nominatim if Photon is down; null if both fail. */
 export async function placeLabel(p: LngLat): Promise<string | null> {
+  const at = `lat=${p[1].toFixed(5)}&lon=${p[0].toFixed(5)}`;
   try {
-    const j = await fetch(`https://photon.komoot.io/reverse?lat=${p[1].toFixed(5)}&lon=${p[0].toFixed(5)}&limit=1`, { signal: AbortSignal.timeout(4000) }).then((r) => r.json());
+    const j = await fetch(`https://photon.komoot.io/reverse?${at}&limit=1`, { signal: AbortSignal.timeout(4000) }).then((r) => r.json());
     const f = j.features?.[0]?.properties;
     return (f && (f.name || f.street || f.district || f.city)) || null;
+  } catch {}
+  try {
+    const j = await fetch(`https://nominatim.openstreetmap.org/reverse?${at}&format=jsonv2&zoom=17&accept-language=en`, { signal: AbortSignal.timeout(4000) }).then((r) => r.json());
+    const a = j.address ?? {};
+    return j.name || a.road || a.suburb || a.city || null;
   } catch {
     return null;
   }

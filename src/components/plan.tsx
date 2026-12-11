@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { MapRef } from 'react-map-gl/maplibre';
 import { ArrowLeft, Check, CircleNotch, ClockCounterClockwise, Copy, GpsFix, MagnifyingGlass, MapPin, Motorcycle, NavigationArrow, PencilSimple, QrCode, ShareNetwork, X } from '@phosphor-icons/react';
 import { decode, fmtDist, fmtDur, type LngLat } from '@/lib/geo';
+import { nominatim, PlaceZ, searchPlaces, type Place } from '@/lib/places';
 import { claimTrip, fmtCode, newCode, parseSim, tripPath, valhalla, type Ride, type Trip, type ValhallaTrip } from '@/lib/ride';
 import { CodeInput } from './code-input';
 import { begin, useMe } from './me';
@@ -15,11 +16,7 @@ import { QrDialog } from './qr';
 import { RideView } from './ride-view';
 import { Avatar, btn, Field, LimitStepper, Mark, Sheet } from './ui';
 
-const PHOTON = 'https://photon.komoot.io/api/';
 const BLR: LngLat = [77.5946, 12.9716];
-const LngLatZ = z.tuple([z.number(), z.number()]);
-const PlaceZ = z.object({ id: z.string(), name: z.string(), sub: z.string(), p: LngLatZ });
-type Place = z.infer<typeof PlaceZ>;
 type Preview = { state: 'busy' | 'noloc' | 'error' } | { state: 'ok'; coords: LngLat[]; time: number; length: number };
 
 // Storage can hold old or hand-edited values: parse, never trust.
@@ -51,35 +48,6 @@ function writeDraft(d: Draft | null) {
   } catch {
     /* storage blocked: a refresh starts over */
   }
-}
-
-const str = z.string().optional().catch(undefined);
-const PhotonZ = z.object({
-  features: z.array(
-    z.object({
-      properties: z.object({ name: str, housenumber: str, street: str, city: str, district: str, locality: str, state: str, osm_type: str, osm_id: z.number().optional().catch(undefined) }),
-      geometry: z.object({ coordinates: LngLatZ }),
-    }),
-  ),
-});
-
-// shortcut: public Photon is fair-use only. Typing is debounced (350 ms, 3+ letters) and answers are cached by TanStack Query;
-// self-host Photon (or a paid geocoder) before real traffic.
-async function geocode(text: string, near: LngLat, signal: AbortSignal): Promise<Place[]> {
-  const u = new URL(PHOTON);
-  u.searchParams.set('q', text);
-  u.searchParams.set('limit', '6');
-  u.searchParams.set('lang', 'en');
-  u.searchParams.set('lat', near[1].toFixed(2)); // ~1 km precision is enough to bias results
-  u.searchParams.set('lon', near[0].toFixed(2));
-  const res = await fetch(u, { signal });
-  if (!res.ok) throw new Error(String(res.status));
-  return PhotonZ.parse(await res.json()).features.map((f, i) => {
-    const p = f.properties;
-    const name = p.name || [p.housenumber, p.street].filter(Boolean).join(' ') || p.city || 'Pinned place';
-    const sub = [...new Set([p.district || p.locality, p.city, p.state].filter((x) => x && x !== name))].join(', ');
-    return { id: `${p.osm_type}${p.osm_id}-${i}`, name, sub, p: f.geometry.coordinates };
-  });
 }
 
 // Stable reference, so TanStack Query decodes the polyline once per answer, not on every render.
@@ -120,11 +88,21 @@ export function Planner() {
   }, [q, here, open]);
   const places = useQuery({
     queryKey: ['places', search.text.toLowerCase(), search.near.map((n) => n.toFixed(1))],
-    queryFn: ({ signal }) => geocode(search.text, search.near, signal),
+    queryFn: ({ signal }) => searchPlaces(search.text, search.near, signal),
     enabled: search.text.length >= 3,
-    staleTime: Infinity,
+    staleTime: (q) => (q.state.data?.full === false ? 60e3 : Infinity), // a backup-only answer is retried once Photon may be back
     placeholderData: keepPreviousData, // keep the last list on screen while the next one loads
   });
+  const [asked, setAsked] = useState<{ text: string; near: LngLat } | null>(null); // Enter pressed while Photon is down
+  const backup = useQuery({
+    queryKey: ['nominatim', asked?.text.toLowerCase(), asked?.near.map((n) => n.toFixed(1))],
+    queryFn: ({ signal }) => nominatim(asked!.text, asked!.near, signal),
+    enabled: !!asked,
+    staleTime: Infinity,
+  });
+  const backupOn = asked?.text === q.trim() && (places.isError || places.data?.full === false);
+  const found = backupOn ? backup.data : places.data?.items;
+  const askAll = () => setAsked({ text: q.trim(), near: search.near });
 
   const route = useQuery({
     queryKey: ['route', here, dest?.p],
@@ -292,7 +270,9 @@ export function Planner() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (places.data?.[0]) pick(places.data[0]);
+            const text = q.trim();
+            if (found?.[0]) pick(found[0]);
+            else if (places.isError && text.length >= 3) askAll();
           }}
           className={`flex items-center bg-surface ${
             open
@@ -361,14 +341,20 @@ export function Planner() {
                   </button>
                 </li>
               ))}
-            {!showRecent && !places.data && !places.isError && (
+            {!showRecent && !found && (!places.isError || (backupOn && backup.isFetching)) && (
               <li className="flex h-12 items-center gap-3 px-5 text-[14px] text-mute">
                 <CircleNotch size={18} className="animate-spin" /> Searching
               </li>
             )}
-            {!showRecent && places.isError && <li className="px-5 py-3 text-[14px] text-bad">Search failed. Check your connection.</li>}
-            {!showRecent && places.data?.length === 0 && <li className="px-5 py-3 text-[14px] text-mute">No places found. Add the city name.</li>}
-            {!showRecent && places.data?.map((pl) => (
+            {!showRecent && !found && places.isError && !(backupOn && backup.isFetching) && (
+              <li className="px-5 py-3 text-[14px] text-bad">
+                {backupOn && backup.isError ? 'Search is down. Try again in a minute.' : 'Live search is down. Press Enter to search.'}
+              </li>
+            )}
+            {!showRecent && found?.length === 0 && !(places.data?.full === false && !backupOn) && (
+              <li className="px-5 py-3 text-[14px] text-mute">No places found. Add the city name.</li>
+            )}
+            {!showRecent && found?.map((pl) => (
               <li key={pl.id}>
                 <button
                   role="option"
@@ -387,6 +373,20 @@ export function Planner() {
                 </button>
               </li>
             ))}
+            {!showRecent && places.data?.full === false && !backupOn && q.trim().length >= 3 && (
+              <li>
+                <button
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={askAll}
+                  className="flex w-full items-center gap-4 px-4 py-2.5 text-left text-[14px] text-blue hover:bg-sunk lg:min-h-[46px] lg:py-1.5"
+                >
+                  <span className="grid size-10 shrink-0 place-items-center lg:size-6">
+                    <MagnifyingGlass size={20} />
+                  </span>
+                  Search all places (shops, streets)
+                </button>
+              </li>
+            )}
           </ul>
         )}
       </div>
