@@ -3,7 +3,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
 import { AttributionControl, Layer, Map, Marker, Source, type MapRef } from 'react-map-gl/maplibre';
 import type { LngLat } from '@/lib/geo';
-import { LAND, useMapStyle } from '@/lib/map-style';
+import { LAND, TRAFFIC, useMapStyle, type MapKind } from '@/lib/map-style';
 import type { Mate, Trip, View } from '@/lib/ride';
 import type { Meet } from '@/lib/rooms';
 import { Avatar } from './ui';
@@ -22,19 +22,25 @@ const mapLib =
 
 /** Full-bleed map with the Google-like style. Renders the land colour until the style arrives. */
 export function BaseMap({
-  mapRef, center, zoom = 12, night = false, onUserMove, attribTop = 0, children,
+  mapRef, center, zoom = 12, night = false, kind = 'map', rainUrl = null, traffic = false, onUserMove, attribTop = 0, children,
 }: {
   mapRef?: RefObject<MapRef | null>;
   center: LngLat;
   zoom?: number;
   night?: boolean;
+  kind?: MapKind;
+  /** RainViewer tile URL of the latest radar frame, or null for no rain layer */
+  rainUrl?: string | null;
+  traffic?: boolean;
   onUserMove?: () => void;
   /** px to push the (top-right) map credits below floating UI. */
   attribTop?: number;
   children?: ReactNode;
 }) {
-  const style = useMapStyle(night);
+  const style = useMapStyle(night, kind);
   const user = (e: { originalEvent?: unknown }) => e.originalEvent && onUserMove?.();
+  // rain draws over roads and buildings but under every name
+  const firstLabel = useMemo(() => style?.layers.find((l) => l.type === 'symbol' && /label/.test(l.id))?.id, [style]);
   if (!style) return <div className="absolute inset-0" style={{ background: night ? LAND.night : LAND.day }} />;
   return (
     <Map
@@ -53,6 +59,24 @@ export function BaseMap({
       style={{ position: 'absolute', inset: 0 }}
     >
       <AttributionControl compact position="top-right" style={{ marginTop: attribTop + 10 }} />
+      {rainUrl && (
+        <Source
+          key={rainUrl}
+          id="rain"
+          type="raster"
+          tiles={[rainUrl]}
+          tileSize={256}
+          maxzoom={7}
+          attribution='<a href="https://www.rainviewer.com/" target="_blank">Weather data by RainViewer</a>'
+        >
+          <Layer id="rain" type="raster" beforeId={firstLabel} paint={{ 'raster-opacity': 0.7 }} />
+        </Source>
+      )}
+      {traffic && TRAFFIC && (
+        <Source id="traffic" type="raster" tiles={[TRAFFIC.url]} tileSize={256} attribution={TRAFFIC.attribution}>
+          <Layer id="traffic" type="raster" beforeId={firstLabel} />
+        </Source>
+      )}
       {children}
     </Map>
   );
@@ -129,9 +153,15 @@ export function MeetPin({ m }: { m: Pick<Meet, 'lat' | 'lon' | 'label'> }) {
 }
 
 export function RideMap({
-  view, trip, night, follow, onUserMove, overview, pad, attribTop, mapRef,
+  view, trip, night, kind, rainUrl, traffic, northUp = false, follow, onUserMove, overview, pad, attribTop, mapRef, children,
 }: {
   attribTop?: number;
+  kind?: MapKind;
+  rainUrl?: string | null;
+  traffic?: boolean;
+  /** keep north at the top while following instead of turning the map with the bike */
+  northUp?: boolean;
+  children?: ReactNode;
   /** optional handle for the parent (meet-point picking reads the map centre) */
   mapRef?: RefObject<MapRef | null>;
   view: View;
@@ -153,13 +183,13 @@ export function RideMap({
     const v = fix.speed ?? 0;
     m.easeTo({
       center: fix.p,
-      bearing: fix.heading ?? m.getBearing(),
-      pitch: 45,
+      bearing: northUp ? 0 : (fix.heading ?? m.getBearing()),
+      pitch: northUp ? 0 : 45,
       zoom: v > 20 ? 15 : v > 10 ? 15.8 : 16.4,
       padding: pad,
       duration: 900,
     });
-  }, [fix, follow, pad, ref]);
+  }, [fix, follow, pad, ref, northUp]);
 
   // Overview: everyone + destination in frame.
   useEffect(() => {
@@ -179,7 +209,7 @@ export function RideMap({
   }, [overview]);
 
   return (
-    <BaseMap mapRef={ref} center={trip.dest} night={night} onUserMove={onUserMove} attribTop={attribTop}>
+    <BaseMap mapRef={ref} center={trip.dest} night={night} kind={kind} rainUrl={rainUrl} traffic={traffic} onUserMove={onUserMove} attribTop={attribTop}>
       {view.route && <RouteLine coords={view.route.coords} />}
       <DestPin at={trip.dest} />
       {view.meet && <MeetPin m={view.meet} />}
@@ -193,6 +223,7 @@ export function RideMap({
           </svg>
         </Marker>
       )}
+      {children}
     </BaseMap>
   );
 }

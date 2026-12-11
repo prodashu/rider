@@ -63,7 +63,7 @@ export function makeRoute(coords: LngLat[], maneuvers: Maneuver[] = [], time = 0
 }
 
 // Clamped point-to-segment projection in a local flat frame (accurate at route-segment scale).
-function project(p: LngLat, a: LngLat, b: LngLat) {
+export function project(p: LngLat, a: LngLat, b: LngLat) {
   const ky = (R * Math.PI) / 180, kx = Math.cos(rad(p[1])) * ky; // metres per degree, same sphere as dist()
   const ax = (a[0] - p[0]) * kx, ay = (a[1] - p[1]) * ky;
   const dx = (b[0] - a[0]) * kx, dy = (b[1] - a[1]) * ky;

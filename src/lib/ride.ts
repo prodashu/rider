@@ -261,11 +261,11 @@ export class Ride {
     document.addEventListener('visibilitychange', this.onVisible);
   }
 
-  async end() {
+  end() {
     if (this.view.ended) return; // double tap on End
     this.set({ ended: true });
     setActive(null);
-    await this.api('leave', {});
+    void this.api('leave', {}); // keepalive: the request outlives the page, so never make a rider wait on a slow network to end
     this.teardown();
   }
 
@@ -444,8 +444,8 @@ export class Ride {
   }
 
   /** Any rider can set it; the server broadcasts it and every rider's route then goes through it. */
-  async setMeet(p: LngLat) {
-    const label = (await placeLabel(p)) ?? 'Meet point';
+  async setMeet(p: LngLat, name?: string) {
+    const label = name ?? (await placeLabel(p)) ?? 'Meet point';
     return this.meetSaved(await this.api('meet', { lat: +p[1].toFixed(6), lon: +p[0].toFixed(6), label }));
   }
 

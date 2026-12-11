@@ -2,12 +2,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'motion/react';
-import { BatteryLow, Check, CircleNotch, Coffee, Crosshair, Flag, GasPump, Hand, MapPin, NavigationArrow, PaperPlaneRight, Path, QrCode, ShareNetwork, SpeakerHigh, SpeakerSlash, Warning, X } from '@phosphor-icons/react';
-import type { MapRef } from 'react-map-gl/maplibre';
+import { BatteryLow, Check, CircleNotch, Coffee, Crosshair, Flag, GasPump, Hand, MapPin, NavigationArrow, PaperPlaneRight, Path, Phone, QrCode, ShareNetwork, SpeakerHigh, SpeakerSlash, Warning, X } from '@phosphor-icons/react';
+import { MapProvider, type MapRef } from 'react-map-gl/maplibre';
 import { dist, fmtDist, fmtDur, type LngLat } from '@/lib/geo';
 import { fmtCode, gapOf, SIGNALS, tripPath, type Mate, type Ride, type Summary, type View } from '@/lib/ride';
 import type { SignalKind } from '@/lib/rooms';
 import { RideMap } from './ride-map';
+import { Compass, LayersButton, useMapPrefs, useRadar } from './map-layers';
+import { StopPins, StopsButton, type Found } from './stops-panel';
 import { TurnIcon } from './turn-icon';
 import { CodeText, EyeToggle } from './code-text';
 import { QrDialog } from './qr';
@@ -33,6 +35,9 @@ export function RideView({ ride }: { ride: Ride }) {
   const [picking, setPicking] = useState(false);
   const [qr, setQr] = useState(false);
   const [done, setDone] = useState<Summary | null>(null);
+  const [mp, setMp] = useMapPrefs();
+  const [found, setFound] = useState<Found | null>(null);
+  const radar = useRadar(mp.rain);
 
   useLayoutEffect(() => {
     const measure = () => setBox({ w: innerWidth, topH: top.current?.offsetHeight ?? 110, botH: bottom.current?.offsetHeight ?? 96 });
@@ -62,9 +67,10 @@ export function RideView({ ride }: { ride: Ride }) {
     [wide, box.topH, box.botH],
   );
 
-  const end = async () => {
+  useEffect(() => { router.prefetch('/plan'); }, [router]); // End opens it at once, even on a slow network
+  const end = () => {
     const s = ride.summary();
-    await ride.end();
+    ride.end();
     if (s.dist < 100) router.push('/plan'); // nothing worth a summary
     else setDone(s);
   };
@@ -81,111 +87,157 @@ export function RideView({ ride }: { ride: Ride }) {
     .sort((a, b) => (b.g as number) - (a.g as number))[0];
 
   return (
-    <div className={`fixed inset-0 overflow-hidden ${night ? 'night bg-[#1f2430]' : 'bg-surface'}`}>
-      <RideMap view={view} trip={ride.trip} night={night} follow={follow} onUserMove={() => setFollow(false)} overview={overview} pad={pad} attribTop={wide ? 0 : box.topH} mapRef={mapRef} />
+    <MapProvider>
+      <div className={`fixed inset-0 overflow-hidden ${night ? 'night bg-[#1f2430]' : 'bg-surface'}`}>
+        <RideMap
+          view={view}
+          trip={ride.trip}
+          night={night}
+          kind={mp.kind}
+          rainUrl={radar.url}
+          traffic={mp.traffic}
+          northUp={mp.northUp}
+          follow={follow}
+          onUserMove={() => setFollow(false)}
+          overview={overview}
+          pad={pad}
+          attribTop={wide ? 0 : box.topH}
+          mapRef={mapRef}
+        >
+          <StopPins found={found} />
+        </RideMap>
 
-      {/* top: next turn, then any incoming signal; above the open crew sheet so a message is never hidden */}
-      <div
-        ref={top}
-        className="pointer-events-none absolute inset-x-0 z-[15] top-0 flex flex-col gap-2 p-2 pt-[max(8px,env(safe-area-inset-top))] lg:w-[416px] lg:p-4"
-      >
-        <div className="pointer-events-auto">
-          <NavBanner view={view} dest={ride.trip.name} />
+        {/* top: next turn, then any incoming signal; above the open crew sheet so a message is never hidden */}
+        <div
+          ref={top}
+          className="pointer-events-none absolute inset-x-0 z-[15] top-0 flex flex-col gap-2 p-2 pt-[max(8px,env(safe-area-inset-top))] lg:w-[416px] lg:p-4"
+        >
+          <div className="pointer-events-auto">
+            <NavBanner view={view} dest={ride.trip.name} />
+          </div>
+          <AnimatePresence>{view.signal && <SignalCard key={view.signal.sid} ride={ride} s={view.signal} />}</AnimatePresence>
         </div>
-        <AnimatePresence>{view.signal && <SignalCard key={view.signal.sid} ride={ride} s={view.signal} />}</AnimatePresence>
-      </div>
 
-      {/* map buttons, right */}
-      <div className="absolute right-3 flex flex-col gap-3 transition-[bottom] lg:right-4" style={{ bottom: (wide ? 0 : box.botH) + 16 }}>
-        <button aria-label={view.muted ? 'Unmute voice' : 'Mute voice'} onClick={() => ride.toggleMute()} className={`${btn.round} ${view.muted ? 'text-bad' : ''}`}>
-          {view.muted ? <SpeakerSlash size={22} /> : <SpeakerHigh size={22} />}
-        </button>
-        <button aria-label="Route overview" onClick={() => { setFollow(false); setOverview((n) => n + 1); }} className={btn.round}>
-          <Path size={22} />
-        </button>
-      </div>
+        {/* map buttons, right */}
+        <div className="absolute right-3 flex flex-col gap-3 transition-[bottom] lg:right-4" style={{ bottom: (wide ? 0 : box.botH) + 16 }}>
+          <Compass northUp={mp.northUp} onToggle={() => { setMp({ northUp: !mp.northUp }); setFollow(true); }} />
+          <LayersButton prefs={mp} set={setMp} radarError={radar.error} />
+          <StopsButton
+            route={view.route}
+            along={view.route && view.prog ? view.route.length - view.prog.remaining : 0}
+            found={found}
+            onFound={setFound}
+            onFly={(p) => { setFollow(false); mapRef.current?.flyTo({ center: p, zoom: 15, duration: 800 }); }}
+            onMeet={(s) => ride.setMeet(s.p, s.name)}
+          />
+          <button aria-label={view.muted ? 'Unmute voice' : 'Mute voice'} onClick={() => ride.toggleMute()} className={`${btn.round} ${view.muted ? 'text-bad' : ''}`}>
+            {view.muted ? <SpeakerSlash size={22} /> : <SpeakerHigh size={22} />}
+          </button>
+          <button aria-label="Route overview" onClick={() => { setFollow(false); setOverview((n) => n + 1); }} className={btn.round}>
+            <Path size={22} />
+          </button>
+        </div>
 
-      {/* left, above the bar: re-centre, or the one crew fact worth a glance */}
-      <div className="absolute left-3 flex flex-col items-start gap-2 transition-[bottom] lg:left-4" style={{ bottom: (wide ? box.botH + 16 : box.botH) + 16 }}>
-        <AnimatePresence>
-          {!follow && (
-            <motion.button
-              key="recentre"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 8 }}
-              onClick={() => setFollow(true)}
-              className="flex h-12 items-center gap-2 rounded-full bg-surface px-5 text-[15px] font-medium text-blue shadow-e2"
-            >
-              <NavigationArrow size={18} weight="fill" /> Re-centre
-            </motion.button>
-          )}
-        </AnimatePresence>
-        {view.meet && view.me && !picking && (
-          <button onClick={() => setCrewOpen(true)} className="flex h-10 max-w-[70vw] items-center gap-2 rounded-full bg-surface pl-2 pr-4 text-[14px] text-ink shadow-e2">
-            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[#fbbc04] text-[#202124]"><Flag size={14} /></span>
-            <span className="truncate">{view.meet.label}</span>
-            <b className="shrink-0 font-medium">{fmtDist(dist(view.me.p, [view.meet.lon, view.meet.lat]))}</b>
-          </button>
-        )}
-        {!view.crew.length ? (
-          <button onClick={() => invite(ride)} className="flex h-10 items-center gap-2 rounded-full bg-surface pl-3 pr-4 text-[14px] text-ink shadow-e2">
-            <ShareNetwork size={16} className="text-blue" /> Code <b className="font-medium tracking-[0.12em]"><CodeText room={ride.trip.room} /></b>
-          </button>
-        ) : (
-          far && (
-            <button onClick={() => setCrewOpen(true)} className="flex h-10 items-center gap-2 rounded-full bg-surface pl-1.5 pr-4 text-[14px] text-ink shadow-e2">
-              <Avatar name={far.m.name} color={far.m.color} size={28} />
-              {far.m.name} · <b className="font-medium text-[#b06000]">{fmtDist(far.g as number)} behind</b>
+        {/* left, above the bar: re-centre, or the one crew fact worth a glance */}
+        <div className="absolute left-3 flex flex-col items-start gap-2 transition-[bottom] lg:left-4" style={{ bottom: (wide ? box.botH + 16 : box.botH) + 16 }}>
+          {view.me && <Speed ms={view.me.speed} />}
+          <AnimatePresence>
+            {!follow && (
+              <motion.button
+                key="recentre"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 8 }}
+                onClick={() => setFollow(true)}
+                className="flex h-12 items-center gap-2 rounded-full bg-surface px-5 text-[15px] font-medium text-blue shadow-e2"
+              >
+                <NavigationArrow size={18} weight="fill" /> Re-centre
+              </motion.button>
+            )}
+          </AnimatePresence>
+          {view.meet && view.me && !picking && (
+            <button onClick={() => setCrewOpen(true)} className="flex h-10 max-w-[70vw] items-center gap-2 rounded-full bg-surface pl-2 pr-4 text-[14px] text-ink shadow-e2">
+              <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[#fbbc04] text-[#202124]"><Flag size={14} /></span>
+              <span className="truncate">{view.meet.label}</span>
+              <b className="shrink-0 font-medium">{fmtDist(dist(view.me.p, [view.meet.lon, view.meet.lat]))}</b>
             </button>
-          )
-        )}
-      </div>
-
-      {/* bottom bar */}
-      <div
-        ref={bottom}
-        className="absolute inset-x-0 bottom-0 z-10 rounded-t-[24px] bg-surface px-3 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 shadow-e2 lg:bottom-4 lg:left-4 lg:right-auto lg:w-[400px] lg:rounded-[24px] lg:pb-3"
-      >
-        <div className="flex items-center gap-2">
-          <EndButton onEnd={end} />
-          <button onClick={() => setCrewOpen((o) => !o)} aria-expanded={crewOpen} className="min-w-0 flex-1 text-center">
-            <Eta view={view} dest={ride.trip.dest} />
-          </button>
-          <button onClick={() => setCrewOpen((o) => !o)} aria-label={`Crew, ${view.crew.length + 1} riders`} aria-expanded={crewOpen} className="flex h-12 shrink-0 items-center pr-1">
-            <span className="flex -space-x-2.5">
-              {[{ id: 'me', name: ride.me.name, color: ride.me.color }, ...view.crew].slice(0, 3).map((r) => (
-                <span key={r.id} className="rounded-full ring-2 ring-surface">
-                  <Avatar name={r.name} color={r.color} size={32} />
-                </span>
-              ))}
-            </span>
-            {view.crew.length > 2 && <span className="ml-1 text-[13px] font-medium text-mute">+{view.crew.length - 2}</span>}
-          </button>
-        </div>
-        <AnimatePresence initial={false}>
-          {crewOpen && (
-            <motion.div
-              key="crew"
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.25, ease: [0.2, 0, 0, 1] }}
-              className="overflow-hidden"
-            >
-              <CrewPanel ride={ride} view={view} onPick={pick} onQr={() => setQr(true)} />
-            </motion.div>
           )}
-        </AnimatePresence>
-      </div>
+          {!view.crew.length ? (
+            <button onClick={() => invite(ride)} className="flex h-10 items-center gap-2 rounded-full bg-surface pl-3 pr-4 text-[14px] text-ink shadow-e2">
+              <ShareNetwork size={16} className="text-blue" /> Code <b className="font-medium tracking-[0.12em]"><CodeText room={ride.trip.room} /></b>
+            </button>
+          ) : (
+            far && (
+              <button onClick={() => setCrewOpen(true)} className="flex h-10 items-center gap-2 rounded-full bg-surface pl-1.5 pr-4 text-[14px] text-ink shadow-e2">
+                <Avatar name={far.m.name} color={far.m.color} size={28} />
+                {far.m.name} · <b className="font-medium text-[#b06000]">{fmtDist(far.g as number)} behind</b>
+              </button>
+            )
+          )}
+        </div>
 
-      {picking && <MeetPicker ride={ride} mapRef={mapRef} onClose={() => { setPicking(false); setFollow(true); }} />}
-      {qr && (
-        <QrDialog url={location.origin + tripPath(ride.trip, ride.trip.by || ride.me.name)} room={ride.trip.room} onClose={() => setQr(false)} />
-      )}
-      {done && <RideSummary s={done} dest={ride.trip.name} onDone={() => router.push('/plan')} />}
-      <Snackbar toast={view.toast} bottom={(wide ? 16 : box.botH) + 76} />
-      {view.gpsError && <Blocker text={view.gpsError} />}
+        {/* bottom bar */}
+        <div
+          ref={bottom}
+          style={{ maxHeight: `calc(100dvh - ${box.topH + (wide ? 16 : 0) + 8}px)` }} // never under the turn banner
+          className="absolute inset-x-0 bottom-0 z-10 flex flex-col rounded-t-[24px] bg-surface px-3 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 shadow-e2 lg:bottom-4 lg:left-4 lg:right-auto lg:w-[400px] lg:rounded-[24px] lg:pb-3"
+        >
+          <div className="flex shrink-0 items-center gap-2">
+            <EndButton onEnd={end} />
+            <button onClick={() => setCrewOpen((o) => !o)} aria-expanded={crewOpen} className="min-w-0 flex-1 text-center">
+              <Eta view={view} dest={ride.trip.dest} />
+            </button>
+            <button onClick={() => setCrewOpen((o) => !o)} aria-label={`Crew, ${view.crew.length + 1} riders`} aria-expanded={crewOpen} className="flex h-12 shrink-0 items-center pr-1">
+              <span className="flex -space-x-2.5">
+                {[{ id: 'me', name: ride.me.name, color: ride.me.color }, ...view.crew].slice(0, 3).map((r) => (
+                  <span key={r.id} className="rounded-full ring-2 ring-surface">
+                    <Avatar name={r.name} color={r.color} size={32} />
+                  </span>
+                ))}
+              </span>
+              {view.crew.length > 2 && <span className="ml-1 text-[13px] font-medium text-mute">+{view.crew.length - 2}</span>}
+            </button>
+          </div>
+          <AnimatePresence initial={false}>
+            {crewOpen && (
+              <motion.div
+                key="crew"
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.25, ease: [0.2, 0, 0, 1] }}
+                className="min-h-0 overflow-y-auto overscroll-contain [scrollbar-width:none]"
+              >
+                <CrewPanel ride={ride} view={view} onPick={pick} onQr={() => setQr(true)} />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+
+        {picking && <MeetPicker ride={ride} mapRef={mapRef} onClose={() => { setPicking(false); setFollow(true); }} />}
+        {qr && (
+          <QrDialog url={location.origin + tripPath(ride.trip, ride.trip.by || ride.me.name)} room={ride.trip.room} onClose={() => setQr(false)} />
+        )}
+        {view.ended && !done && (
+          <div role="status" className="fixed inset-0 z-50 grid place-items-center bg-surface text-[16px] text-mute">
+            <span className="flex items-center gap-2"><CircleNotch size={20} className="animate-spin" /> Ride ended</span>
+          </div>
+        )}
+        {done && <RideSummary s={done} dest={ride.trip.name} onDone={() => router.push('/plan')} />}
+        <Snackbar toast={view.toast} bottom={(wide ? 16 : box.botH) + 76} />
+        {view.gpsError && <Blocker text={view.gpsError} />}
+      </div>
+    </MapProvider>
+  );
+}
+
+/** Own speed, where Google's navigation puts it. */
+function Speed({ ms }: { ms: number | null }) {
+  const kmh = ms == null ? null : Math.round(ms * 3.6);
+  return (
+    <div className="grid size-14 place-items-center content-center rounded-full bg-surface text-ink shadow-e2" aria-label={kmh == null ? 'Speed unknown' : `${kmh} km/h`} role="status">
+      <span className="text-[20px] font-medium leading-none tabular-nums">{kmh ?? '–'}</span>
+      <span className="text-[10px] leading-3 text-mute">km/h</span>
     </div>
   );
 }
@@ -597,29 +649,37 @@ function SignalCard({ ride, s }: { ride: Ride; s: NonNullable<View['signal']> })
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -8 }}
       transition={{ duration: 0.22, ease: [0.2, 0, 0, 1] }}
-      className={`pointer-events-auto flex items-center gap-3 rounded-[16px] p-3 shadow-e2 ${help ? 'bg-bad text-white' : 'bg-surface text-ink'}`}
+      className={`pointer-events-auto flex flex-col gap-2 rounded-[16px] p-3 shadow-e2 ${help ? 'bg-bad text-white' : 'bg-surface text-ink'}`}
       role="alert"
     >
-      <Avatar name={s.name} color={s.color} size={44} />
-      <div className="min-w-0 flex-1">
-        <div className={`text-[13px] ${help ? 'text-white/85' : 'text-mute'}`}>{s.name}</div>
-        {msg ? (
-          <div className="line-clamp-3 break-words text-[17px] font-medium leading-[22px]">{s.text}</div>
-        ) : (
-          <div className="truncate text-[20px] font-medium leading-6">{SIGNALS[s.kind].card}</div>
+      <div className="flex items-center gap-3">
+        <Avatar name={s.name} color={s.color} size={44} />
+        <div className="min-w-0 flex-1">
+          <div className={`text-[13px] ${help ? 'text-white/85' : 'text-mute'}`}>{s.name}</div>
+          {msg ? (
+            <div className="line-clamp-3 break-words text-[17px] font-medium leading-[22px]">{s.text}</div>
+          ) : (
+            <div className="truncate text-[20px] font-medium leading-6">{SIGNALS[s.kind].card}</div>
+          )}
+        </div>
+        {s.kind !== 'ok' && (
+          <button
+            onClick={() => { void ride.send('ok'); ride.dismissSignal(); }}
+            className={`h-10 rounded-full px-5 text-[15px] font-medium ${help ? 'bg-white text-bad' : 'bg-blue text-white'}`}
+          >
+            OK
+          </button>
         )}
-      </div>
-      {s.kind !== 'ok' && (
-        <button
-          onClick={() => { void ride.send('ok'); ride.dismissSignal(); }}
-          className={`h-10 rounded-full px-5 text-[15px] font-medium ${help ? 'bg-white text-bad' : 'bg-blue text-white'}`}
-        >
-          OK
+        <button onClick={() => ride.dismissSignal()} aria-label="Dismiss" className="grid size-9 place-items-center rounded-full opacity-70 hover:opacity-100">
+          <X size={18} />
         </button>
+      </div>
+      {help && (
+        // 112: India's single emergency number (police, fire, ambulance)
+        <a href="tel:112" className="flex h-11 items-center justify-center gap-2 rounded-full bg-white/20 text-[15px] font-medium">
+          <Phone size={18} weight="fill" /> Call 112, emergency
+        </a>
       )}
-      <button onClick={() => ride.dismissSignal()} aria-label="Dismiss" className="grid size-9 place-items-center rounded-full opacity-70 hover:opacity-100">
-        <X size={18} />
-      </button>
     </motion.div>
   );
 }
