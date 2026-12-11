@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
+import { connection } from 'next/server';
 import { Join } from '@/components/join';
 import { NAME, invite, share } from '@/lib/site';
 
@@ -15,10 +16,21 @@ export async function generateMetadata({ params, searchParams }: PageProps<'/r/[
   };
 }
 
+// The preview above needs this request's query, so mark the route dynamic on purpose; the page shell still prerenders.
+async function PerRequest() {
+  await connection();
+  return null;
+}
+
 export default function Page() {
   return (
-    <Suspense fallback={<div className="min-h-dvh bg-[#f4f2f3]" />}>
-      <Join />
-    </Suspense>
+    <>
+      <Suspense fallback={<div className="min-h-dvh bg-[#f4f2f3]" />}>
+        <Join />
+      </Suspense>
+      <Suspense fallback={null}>
+        <PerRequest />
+      </Suspense>
+    </>
   );
 }
