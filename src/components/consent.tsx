@@ -48,18 +48,15 @@ type Gtag = (...args: unknown[]) => void;
 function ga() {
   if (!GA) return;
   const w = window as Window & { dataLayer?: unknown[]; gtag?: Gtag };
-  const ride = location.pathname.startsWith('/r/');
-  const ref = document.referrer ? new URL(document.referrer).origin : '';
-  const page = { page_location: location.origin + (ride ? '/r/ride' : location.pathname), page_title: ride ? 'Join the ride' : document.title, page_referrer: ref };
-  if (!w.gtag) {
-    w.dataLayer = w.dataLayer || [];
-    // eslint-disable-next-line prefer-rest-params -- gtag.js reads the arguments object, not an array
-    w.gtag = function () { w.dataLayer!.push(arguments); } as Gtag;
-    w.gtag('js', new Date());
-    w.gtag('set', page); // `set` covers GA's own engagement hits too, which would otherwise send the full URL
-    w.gtag('config', GA, { send_page_view: false });
-  } else w.gtag('set', page);
-  w.gtag('event', 'page_view');
+  if (w.gtag) return w.gtag('event', 'page_view', { page_location: location.origin + location.pathname, page_title: document.title });
+  // The Google tag sends its own page_view with the real URL on load, even with send_page_view: false, so URLs can't be
+  // rewritten: drop every hit while on a ride page. GA reads this opt-out flag per hit, so client-side moves are covered.
+  Object.defineProperty(w, `ga-disable-${GA}`, { get: () => location.pathname.startsWith('/r/') });
+  w.dataLayer = w.dataLayer || [];
+  // eslint-disable-next-line prefer-rest-params -- gtag.js reads the arguments object, not an array
+  w.gtag = function () { w.dataLayer!.push(arguments); } as Gtag;
+  w.gtag('js', new Date());
+  w.gtag('config', GA); // first page_view comes from the tag itself
 }
 
 /** Counts this page if allowed. `ask` shows the question when there is no answer yet (never on the ride screen). */
