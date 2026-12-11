@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useSyncExternalStore } from 'react';
 import { Cookie } from '@phosphor-icons/react';
-import { GoogleAnalytics } from '@next/third-parties/google';
+import Script from 'next/script';
 
 // Asks once before any counting. Cookies: hb_v (date of the last visit, for the first-party count) and,
 // only when NEXT_PUBLIC_GA_ID is set, Google Analytics' _ga cookies. Nothing loads or is set before "Allow".
@@ -40,6 +40,26 @@ function hit() {
   document.cookie = `${COOKIE}=${today}; max-age=${400 * 86400}; path=/; samesite=lax`;
   const url = `/api/hit?d=${last !== today ? 1 : 0}&n=${last ? 0 : 1}`;
   if (!navigator.sendBeacon?.(url)) void fetch(url, { method: 'POST', keepalive: true }).catch(() => {});
+  ga();
+}
+
+type Gtag = (...args: unknown[]) => void;
+/** GA page view without personal data: ride links carry rider names and coordinates in the query, codes in the path. */
+function ga() {
+  if (!GA) return;
+  const w = window as Window & { dataLayer?: unknown[]; gtag?: Gtag };
+  const ride = location.pathname.startsWith('/r/');
+  const ref = document.referrer ? new URL(document.referrer).origin : '';
+  const page = { page_location: location.origin + (ride ? '/r/ride' : location.pathname), page_title: ride ? 'Join the ride' : document.title, page_referrer: ref };
+  if (!w.gtag) {
+    w.dataLayer = w.dataLayer || [];
+    // eslint-disable-next-line prefer-rest-params -- gtag.js reads the arguments object, not an array
+    w.gtag = function () { w.dataLayer!.push(arguments); } as Gtag;
+    w.gtag('js', new Date());
+    w.gtag('set', page); // `set` covers GA's own engagement hits too, which would otherwise send the full URL
+    w.gtag('config', GA, { send_page_view: false });
+  } else w.gtag('set', page);
+  w.gtag('event', 'page_view');
 }
 
 /** Counts this page if allowed. `ask` shows the question when there is no answer yet (never on the ride screen). */
@@ -48,7 +68,7 @@ export function Consent({ ask = true }: { ask?: boolean }) {
   useEffect(() => {
     if (choice === 'yes') hit();
   }, [choice]);
-  if (choice === 'yes') return GA ? <GoogleAnalytics gaId={GA} /> : null;
+  if (choice === 'yes') return GA ? <Script id="ga" src={`https://www.googletagmanager.com/gtag/js?id=${GA}`} /> : null;
   if (!ask || choice !== null) return null;
   return (
     <div
